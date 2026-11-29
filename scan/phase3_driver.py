@@ -1233,6 +1233,8 @@ def _read_file_traces(path, source_format, net, sta, loc, suds_convert,
     for r in rename_channels or []:
         for tr in st:
             if tr.stats.channel == r["from"]:
+                # the selection's decisions are keyed by the SOURCE orientation
+                tr.stats.decision_orient = r["from"][-1].upper()
                 tr.stats.location, tr.stats.channel = r["location"], r["channel"]
         # Plan drop_channels: an input the plan declares unconnected (WLSH/WDSD
     # 2018, HOGN 2019 fourth Gecko channel: digitiser noise only, Dan
@@ -1647,7 +1649,8 @@ def _worker_convert_day(job):
                         st, DEFAULT_MIN_DATA_YEAR, bog)
                     n_bogus += len(bog)
                     for tr in st:
-                        o = (tr.stats.channel or "?")[-1:].upper()
+                        o = (getattr(tr.stats, "decision_orient", None)
+                             or (tr.stats.channel or "?")[-1:].upper())
                         key = (tr.id, round(float(tr.stats.sampling_rate), 6))
                         for orient, ws, we, prio in drows:
                             if o != orient:
