@@ -50,6 +50,14 @@ the sha256 of the staged and the LT file it was computed from:
   commit exits 0 with held = 0 and fail = 0. Tests:
   `scan/test_promote_verdicts.py` (10).
 
+**2026-11-30 (Codex F1 race, live years):** `apply.py` (verdict-mode 26fa890)
+installs `write` files without clobbering (hard-link into place) and, for
+`superset`, moves LT aside first and re-verifies the moved bytes, restoring and
+holding on any change. The promoter (promote-verdicts 4f01e29) **holds every
+station-year from 2025 on** (`--live-from-year`, default 2025): live SeedLink
+writes to those day-files, and they need an explicit union procedure.
+Older years have one writer only and can proceed.
+
 **2025–26 (live SeedLink years, Codex F2):** existing live LT files are
 authoritative by default. Only `superset` may replace them; `conflict` is held
 and the staged copy kept for a later explicit union. Never decide by raw count.
