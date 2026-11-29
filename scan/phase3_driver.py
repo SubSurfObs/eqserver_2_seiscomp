@@ -1942,6 +1942,9 @@ def main():
             os.path.realpath(_sudspy_mod.__file__))))
     except Exception:
         sudspy_sha = "?"
+    _to = os.environ.get("PHASE3_DAY_TIMEOUT_S", "600")
+    if not _to.isdigit() or int(_to) <= 0:
+        sys.exit(f"ABORT: PHASE3_DAY_TIMEOUT_S must be a positive whole number of seconds, got {_to!r}")
     if args.commit:
         _bad = release_identity_gaps({"eqserver": project_sha,
                                       "disk_to_sds": engine_sha,
@@ -2350,6 +2353,7 @@ def main():
             },
             "eqserver": {
                 "per_date_status": per_date_status,
+                "day_timeout_s": int(os.environ.get("PHASE3_DAY_TIMEOUT_S", "600")),
                 "precedence_evidence": _write_precedence_evidence(
                     args.run_manifest, precedence_evidence),
                 "days_no_files": n_no_files,

@@ -147,6 +147,31 @@ def _rows(db: sqlite3.Connection, y: int, m: int, d: int, hhmm: str | None = Non
     return rows
 
 
+def _rows_any(db_path, day: date_cls) -> list[dict]:
+    """All waveform rows of one day (any exclusion), for the selection-aware
+    view, which takes its file list from the selection, not from these rows."""
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        return _rows(db, day.year, day.month, day.day)
+    finally:
+        db.close()
+
+
+def load_selected_paths(selection_path, day: date_cls):
+    """Paths of every selected file whose decision window intersects `day`
+    (own query, independent of lib.selection)."""
+    d0 = int(UTCDateTime(day.year, day.month, day.day).ns)
+    d1 = d0 + 86400 * 1_000_000_000
+    c = sqlite3.connect(f"file:{selection_path}?mode=ro", uri=True)
+    try:
+        return {r[0] for r in c.execute(
+            "SELECT DISTINCT f.path FROM component_decision d JOIN selected_file f "
+            "ON f.file_id = d.file_id WHERE d.window_end_ns > ? AND d.window_start_ns < ?",
+            (d0, d1))}
+    finally:
+        c.close()
+
+
 REVIVABLE_EXCL = ("single_channel", "unparsed")
 HOURBUNDLE_RE = re.compile(r"[ _](\d{2})hr[ _]", re.IGNORECASE)
 
@@ -831,8 +856,10 @@ def verify_day(net: str, sta: str, day: date_cls, db_dirs, sds_root: Path,
     try:
         lineages = (load_selection_lineages(selection_path, day)
                     if selection_path else None)
+        selected = (load_selected_paths(selection_path, day)
+                    if selection_path else None)
         return _verify_day(rec, net, sta, day, [Path(d) for d in db_dirs],
-                           Path(sds_root), registry, lineages, precedence)
+                           Path(sds_root), registry, lineages, precedence, selected)
     except Exception as exc:
         rec["findings"].append({"category": "comparator_error",
                                 "detail": f"{type(exc).__name__}: {exc}"})
@@ -840,7 +867,7 @@ def verify_day(net: str, sta: str, day: date_cls, db_dirs, sds_root: Path,
 
 
 def _verify_day(rec, net, sta, day, db_dirs, sds_root, registry,
-                lineages=None, precedence=None):
+                lineages=None, precedence=None, selected_paths=None):
     counts: dict = {}
     entry = registry.get(sta) or {}
     rts = entry.get("recorder_types") or []
@@ -874,11 +901,24 @@ def _verify_day(rec, net, sta, day, db_dirs, sds_root, registry,
     # its final minute spills SS seconds into this day (tail-only days).
     errors: list = []
     counters: dict = {}
-    disk_f, fill_f, extra_f = split_populations(files)
-    tail_disk, tail_fill, tail_extra = split_populations(tail)
-    expected_tr = read_population(disk_f + fill_f + tail_disk + tail_fill,
-                                  errors, counters, precedence)
-    extra_f_all = extra_f + tail_extra
+    if selected_paths is not None:
+        # Selection-aware view (Codex 2026-11-30 F2): the expected sources are
+        # exactly the files whose decision windows intersect this day,
+        # including the previous day's late files of any name (LOYU 23:58)
+        # and per-channel populations (LOYU channel 4). Every other file of
+        # the day and the previous day is an unselected copy.
+        prev_rows = _rows_any(db_path, day - timedelta(days=1))
+        pool = {f["path"]: f for f in files + tail + prev_rows}
+        expected_files = [pool.get(p, {"path": p}) for p in sorted(selected_paths)]
+        expected_tr = read_population(expected_files, errors, counters, precedence)
+        extra_f = [f for f in files if f["path"] not in selected_paths]
+        extra_f_all = extra_f + [f for f in tail if f["path"] not in selected_paths]
+    else:
+        disk_f, fill_f, extra_f = split_populations(files)
+        tail_disk, tail_fill, tail_extra = split_populations(tail)
+        expected_tr = read_population(disk_f + fill_f + tail_disk + tail_fill,
+                                      errors, counters, precedence)
+        extra_f_all = extra_f + tail_extra
     if len(extra_f_all) > EXTRA_READ_CAP:
         # Even subsample; selection_loss becomes a lower bound.
         step = max(1, len(extra_f_all) // EXTRA_READ_CAP)
@@ -1021,9 +1061,10 @@ def _verify_day(rec, net, sta, day, db_dirs, sds_root, registry,
     if conv_stas - {sta}:
         _add(rec, "seed_id_mismatch", counts,
              detail=f"sta {sorted(conv_stas)} != {sta}")
-    if conv_locs - {exp_loc}:
+    allowed_locs = {exp_loc} | {loc for loc, _c in ((precedence or {}).get("renamed_from") or {})}
+    if conv_locs - allowed_locs:
         _add(rec, "seed_id_mismatch", counts,
-             detail=f"loc {sorted(conv_locs)} != {exp_loc}")
+             detail=f"loc {sorted(conv_locs)} not in {sorted(allowed_locs)}")
     rates = {round(t["rate"]) for t in all_src if t["rate"] > 0}
     if len(rates) == 1 and conv_chans:
         band = seed_band(next(iter(rates)))
