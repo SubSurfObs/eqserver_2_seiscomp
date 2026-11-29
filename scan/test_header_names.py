@@ -297,6 +297,18 @@ def main():
         check("drop_channels respects its date range", len(g5) == 4)
         tv = [{"orient": "O", "start": t00}, {"orient": "Z", "start": t00}]
         check("auditor applies the same drop", [qv._plan_drops(t, "x", rule, {}) for t in tv] == [True, False])
+        # LOYU: RT130 channel "004" (surface sensor) -> VW naming HH4 -> plan rename to 10.HHZ
+        loy = [Trace(np.arange(60, dtype=np.int32) + k, header={**hdr, "channel": c, "sampling_rate": 200.0,
+                     "location": "02", "starttime": t00}) for k, c in enumerate(("001", "004"))]
+        fl = Path(td) / "2017-03-15 0002 59 LOYU_004.mseed"
+        b_ = io.BytesIO(); Stream(loy).write(b_, format="MSEED", encoding="STEIM2", reclen=512)
+        fl.write_bytes(b_.getvalue())
+        ers = []
+        gl = _read_file_traces(str(fl), "mseed", "VW", "FAKE", "00", None, ers,
+                               rename_channels=[{"from": "HH4", "location": "10", "channel": "HHZ"}])
+        check("RT130 channel 4 becomes 10.HHZ, channel 1 stays 00.HH1",
+              sorted(t.id for t in gl) == ["VW.FAKE.00.HH1", "VW.FAKE.10.HHZ"] and not ers, f"{gl} {ers}")
+        check("orientation 4 is recognised", qv._mseed_orientation("004") == "4")
         # a run manifest may not record an unknown release identity
         from phase3_driver import release_identity_gaps
         check("release block with '?' or empty is rejected",

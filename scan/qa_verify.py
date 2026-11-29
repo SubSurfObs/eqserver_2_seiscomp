@@ -61,7 +61,7 @@ SUDS_COMPONENT = {
 SUDS_DROP_SUFFIXES = ("-a",)
 SUDS_DROP_PREFIXES = ("c04", "c05", "c06", "c07", "c08", "c09")
 
-ORIENTATIONS = set("ZNEO123")  # SEED orientations incl. borehole 1/2/3
+ORIENTATIONS = set("ZNEO1234")  # SEED orientations incl. borehole 1/2/3; 4 = RT130 channel 4 (LOYU surface sensor)
 # Exact raw miniSEED channel codes that are housekeeping, not waveform
 # (LKHRT 'SUM', Codex 182b49e). Exact names only — never a letter pattern.
 MSEED_DROP_CHANNELS = {"SUM"}
@@ -766,7 +766,7 @@ def compare_samples(src_traces, conv_traces, day_start, day_end):
 
 # --- converted (SDS) reader ------------------------------------------------------
 
-def read_converted(sds_root: Path, net: str, sta: str, day: date_cls):
+def read_converted(sds_root: Path, net: str, sta: str, day: date_cls, renamed_from=None):
     jday = day.timetuple().tm_yday
     sta_dir = sds_root / str(day.year) / net / sta
     traces, chans, locs, nets, stas = [], set(), set(), set(), set()
@@ -785,7 +785,8 @@ def read_converted(sds_root: Path, net: str, sta: str, day: date_cls):
                 locs.add(tr.stats.location)
                 nets.add(tr.stats.network)
                 stas.add(tr.stats.station)
-                orient = _mseed_orientation(tr.stats.channel) or "?"
+                orient = ((renamed_from or {}).get((tr.stats.location, tr.stats.channel))
+                          or _mseed_orientation(tr.stats.channel) or "?")
                 traces.append({
                     "orient": orient, "chan": tr.stats.channel,
                     "start": tr.stats.starttime,
@@ -861,7 +862,7 @@ def _verify_day(rec, net, sta, day, db_dirs, sds_root, registry,
     day_end = day_start + 86400
 
     conv_traces, conv_chans, conv_locs, conv_nets, conv_stas = read_converted(
-        sds_root, net, sta, day)
+        sds_root, net, sta, day, (precedence or {}).get("renamed_from"))
     conv_iv = to_intervals(conv_traces, day_start, day_end)
 
     rec["metrics"]["n_src_files"] = len(files)
@@ -1048,12 +1049,15 @@ def precedence_from_plan(plan_path):
     plan = yaml.safe_load(Path(plan_path).read_text())
     earliest = (plan.get("collision_precedence") or {}).get("mode") == "earliest_start"
     drop = [d for d in (plan.get("drop_channels") or [])]
-    if not earliest and not drop:
+    rename = plan.get("rename_channels") or []
+    if not earliest and not drop and not rename:
         return None
     return {"earliest": earliest,
             "merge_locations": plan.get("location") != "passthrough",
             "seam_trim": bool(plan.get("seam_trim")),
-            "drop_channels": drop}
+            "drop_channels": drop,
+            # converted (location, channel) -> source orientation it came from
+            "renamed_from": {(r["location"], r["channel"]): r["from"][-1] for r in rename}}
 
 
 DEFAULT_DB_DIRS = [

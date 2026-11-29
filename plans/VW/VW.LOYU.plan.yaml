@@ -3,6 +3,12 @@ network: VW
 location: '00'
 collision_precedence:
   mode: earliest_start
+# Secondary (surface) sensor: RT130 channel 4 -> VW.LOYU.10.HHZ (Dan 2026-11-30:
+# LOYU is one of few sites with a deep and a surface instrument; keep both).
+rename_channels:
+- from: HH4
+  location: '10'
+  channel: HHZ
 status: ok
 epochs:
 - id: 1

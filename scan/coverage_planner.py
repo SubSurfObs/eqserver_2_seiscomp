@@ -55,7 +55,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SCHEMA_VERSION = "selection-v0.4"
 HOURBUNDLE_RE = re.compile(r"[ _](\d{2})hr[ _]", re.IGNORECASE)
-ORIENTATIONS = set("ZNEO123")  # SEED orientations incl. borehole 1/2/3
+ORIENTATIONS = set("ZNEO1234")  # SEED orientations incl. borehole 1/2/3; 4 = RT130 channel 4 (LOYU surface sensor)
 NS_ = 1_000_000_000
 PRIORITY_OF = {"winner": 0, "boundary_tail": 0, "short_fill": 1,
                "gap_fill": 2}
