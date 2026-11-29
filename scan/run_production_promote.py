@@ -211,6 +211,10 @@ def main():
                          "results <NET>.<STA>.<YEAR>.jsonl. apply.py then acts only on those "
                          "verdicts; a unit commits only when its dry run holds nothing "
                          "(approved superset replacements are allowed).")
+    ap.add_argument("--live-from-year", type=int, default=2025,
+                    help="with --verdicts-dir: station-years from this year on overlap live "
+                         "SeedLink writes in LT and are HELD (Codex 2026-11-30 F1) until an "
+                         "explicit union procedure exists; 0 disables")
     ap.add_argument("--comparator-sha", default=None,
                     help="with --verdicts-dir (required): sha256 of the approved scan/compare_lt.py")
     ap.add_argument("--skip-empty", action="store_true",
@@ -323,6 +327,13 @@ def main():
 
             # Verdict mode: exact two-way inventory, then a comparison file that
             # covers exactly that inventory, made by the pinned comparator.
+            if args.verdicts_dir and args.live_from_year and int(year) >= args.live_from_year:
+                print(f"[promote] {rid} HELD — live-feed year {year}", flush=True)
+                append_event(held, {"run_id": rid, "net": entry["net"], "sta": sta, "year": year,
+                                    "action": "held", "reason": "live-feed year: awaiting union procedure",
+                                    "ts": utc_now()})
+                handled.add(rid)
+                continue
             if args.verdicts_dir:
                 probs = inventory_problems(entry)
                 if probs is None or probs:
