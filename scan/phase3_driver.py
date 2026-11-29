@@ -1420,7 +1420,9 @@ def _worker_convert_day(job):
     import sqlite3 as _sql
     import signal as _signal
 
-    DAY_TIMEOUT_S = 600  # 10 minutes per day-job; see docstring
+    # 10 minutes per day-job by default; PHASE3_DAY_TIMEOUT_S raises it for a
+    # targeted rerun of genuinely heavy days (VW/VX re-sweep, 2026-11-30).
+    DAY_TIMEOUT_S = int(os.environ.get("PHASE3_DAY_TIMEOUT_S", "600"))
 
     def _timeout_handler(signum, frame):
         raise TimeoutError(f"day-job exceeded {DAY_TIMEOUT_S}s wall-clock")
