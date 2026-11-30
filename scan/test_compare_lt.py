@@ -143,9 +143,9 @@ def main():
         # forward: LT 166 runs 3 s into 167; LT 167 holds those samples
         S_, L_ = case("fwd")
         sday = sds(S_, 2019, 166, [(day - 10, np.arange(1000))])
-        sds(S_, 2019, 167, [(day, np.arange(1000, 1500))])
+        sds(S_, 2019, 167, [(0, np.arange(1000, 1500))])
         lday = sds(L_, 2019, 166, [(day - 10, np.arange(1300))])
-        lnb = sds(L_, 2019, 167, [(day, np.arange(1000, 1400))])
+        lnb = sds(L_, 2019, 167, [(0, np.arange(1000, 1400))])
         r = compare_pair(sday, lday)
         dep = (r.get("spill_dependencies") or [{}])[0]
         check("spill held by the active LT neighbour: superset with that dependency",
@@ -160,8 +160,8 @@ def main():
         check("spill only in the staged neighbour: conflict, pending neighbour promotion",
               v(r) == "conflict" and r.get("spill_pending_neighbour") == ["2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.167"], str(r))
         # LT neighbour differs in a spilled value, staged neighbour also lacks it: lost
-        sds(L_, 2019, 167, [(day, np.arange(1000, 1400) + 1)])
-        sds(S_, 2019, 167, [(day + 100, np.arange(10))])
+        sds(L_, 2019, 167, [(0, np.arange(1000, 1400) + 1)])
+        sds(S_, 2019, 167, [(100, np.arange(10))])
         r = compare_pair(sday, lday)
         check("spill held by neither neighbour: conflict", v(r) == "conflict" and r.get("lt_spill_not_held") == 300, str(r))
         # backward: LT day 166 starts 2 s before midnight; LT 165 holds those samples
