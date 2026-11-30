@@ -35,3 +35,20 @@ No blockers found.
 
 ## Response
 
+## Session handoff before software update
+
+- Codex session ID: `01a14756-53eb-75a0-a8c3-a9bae0e54962`
+- Resume from this repository with:
+
+  ```bash
+  cd /Users/DSAND/projects/SubSurfObs/eqserver_2_seiscomp
+  codex resume 01a14756-53eb-75a0-a8c3-a9bae0e54962
+  ```
+
+- Repository branch at handoff: `du-release-v2.5`; current HEAD `f1b6b5b` (Claude committed the comparison launcher, acceptance tooling and updated `STATUS.md` while this handoff was being written).
+- The review itself is committed at `61acd60`. The only remaining Codex change is this uncommitted session-handoff addition to that review file.
+- Last decision: **PROCEED** with comparison and promotion of completed pre-2025 VW/VX station-years, using one promoter and leaving the default 2025 live-year hold enabled. Do not promote 2025–26 through this procedure.
+- No production data, code, queue state or long-term archive file was changed. All VM/dev1 access in this review was read-only.
+- Non-blocking follow-ups: operator-approved hard-link capability check during the existing dev1 preflight; preferably fail closed when hard links are unsupported; add a 2025-held/2024-proceeds promoter regression; remove the superseded handoff sentence suggesting a 2025–26 superset may be promoted.
+- Existing unrelated untracked paths (`.claude/`, `docs/codex_brief_identity_fixes_2026-10-31.md`, `handoffs/disk_to_sds/2026-10-22_oz-korum-suds-ingest/`, `notebooks/`) were not touched.
+

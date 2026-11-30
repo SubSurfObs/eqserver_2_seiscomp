@@ -94,7 +94,8 @@ def main():
         r = compare_pair(S, L)
         check("rates overlapping in time: conflict", v(r) == "conflict" and "rate_overlap" in r["reason"], str(r))
         r = compare_pair(S, write(td / "p", [(-1.0, np.arange(50))]))
-        check("samples outside the SDS day: conflict", v(r) == "conflict" and "out_of_day" in r["reason"], str(r))
+        check("LT samples outside the SDS day, not in any staged neighbour: conflict",
+              v(r) == "conflict" and "spill" in r["reason"], str(r))
         # --- F3 hashes are of the decoded bytes; stale verdict detectable
         L2 = write(td / "q", [(0, full[:600])])
         r1 = compare_pair(S, L2)
