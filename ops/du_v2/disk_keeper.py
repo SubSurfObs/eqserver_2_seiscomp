@@ -14,8 +14,8 @@ import subprocess
 import time
 from glob import glob
 
-SEL = os.path.expanduser("~/v3_prod/selections_vwvx_v3")
-ARCH = "/mnt/seiscomp_staging/eqserver_v3_selections/vwvx_v3"
+SEL = os.path.expanduser("~/v3_prod/selections_vwvx_v3_1")
+ARCH = "/mnt/seiscomp_staging/eqserver_v3_selections/vwvx_v3_1"
 LOG = os.path.expanduser("~/v3_prod/disk_keeper.log")
 THRESH_GB = 45
 
@@ -28,7 +28,9 @@ def log(msg):
 def finished_units():
     out = set()
     for q in glob("/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r*"):
-        for name in ("convert_done.jsonl", "convert_failed.jsonl"):
+        # DONE only: a failed unit may be rerun, and its fresh list must not be
+        # archived between build and conversion (2026-11-30, LOYU 2016).
+        for name in ("convert_done.jsonl",):
             try:
                 for line in open(os.path.join(q, name)):
                     r = json.loads(line)
