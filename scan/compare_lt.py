@@ -63,8 +63,12 @@ def _times(t0_ns, n, rate):
     return np.array([t0_ns + (k * NS * den + num // 2) // num for k in range(n)], dtype=np.int64)
 
 
-def _canon(blob, path):
-    """{rate: (times, values)} canonical per rate, or raise ValueError(reason)."""
+def _canon(blob, path, spill=None):
+    """{rate: (times, values)} canonical per rate, or raise ValueError(reason).
+    With `spill` (a dict, LT files only): samples outside the SDS day are not an
+    error; they are moved into spill[rate] = (times, values) for checking
+    against the neighbouring staged day (2026-12-01: v1 early-June day-files
+    ran past midnight)."""
     from obspy import read
     from obspy import UTCDateTime
     m = SDS_NAME.match(Path(path).name)
@@ -81,9 +85,17 @@ def _canon(blob, path):
         if rate <= 0 or len(tr.data) == 0:
             continue
         t = _times(int(tr.stats.starttime.ns), len(tr.data), rate)
+        d = np.asarray(tr.data, dtype=np.int64)
         if t[0] < day0 or t[-1] >= day1:
-            raise ValueError(f"out_of_day: samples outside {m['y']}.{m['j']}")
-        groups.setdefault(rate, []).append((t, np.asarray(tr.data, dtype=np.int64)))
+            if spill is None:
+                raise ValueError(f"out_of_day: samples outside {m['y']}.{m['j']}")
+            inside = (t >= day0) & (t < day1)
+            if (~inside).any():
+                spill.setdefault(rate, []).append((t[~inside], d[~inside]))
+            t, d = t[inside], d[inside]
+            if len(t) == 0:
+                continue
+        groups.setdefault(rate, []).append((t, d))
         spans.setdefault(rate, []).append((int(t[0]), int(t[-1])))
     rates = sorted(spans)
     for a in range(len(rates)):
@@ -106,7 +118,34 @@ def _canon(blob, path):
                 k = int(np.flatnonzero(t[1:] == t[:-1])[0])
                 raise ValueError(f"ambiguous_duplicate: two values at {int(t[k])} ns ({rate} Hz)")
         out[rate] = (t, v)
+    if spill is not None:
+        for rate in list(spill):
+            t = np.concatenate([p[0] for p in spill[rate]])
+            v = np.concatenate([p[1] for p in spill[rate]])
+            o = np.lexsort((v, t))
+            spill[rate] = (t[o], v[o])
     return out
+
+
+def _covered(lt_t, lt_v, st_t, st_v):
+    """(missing, differing) counts of LT samples against staged samples."""
+    pos = np.searchsorted(st_t, lt_t)
+    has = pos < len(st_t)
+    has[has] = st_t[pos[has]] == lt_t[has]
+    same = np.zeros(len(lt_t), dtype=bool)
+    same[has] = st_v[pos[has]] == lt_v[has]
+    return int((~has).sum()), int((has & ~same).sum())
+
+
+def _neighbour(staged, step):
+    """Staged SDS path of the same stream one day before (-1) or after (+1)."""
+    from obspy import UTCDateTime
+    p = Path(staged)
+    m = SDS_NAME.match(p.name)
+    t = UTCDateTime(year=int(m["y"]), julday=int(m["j"])) + step * 86400
+    sta_dir = p.parent.parent.parent.parent      # <root>/<YEAR>/<NET>/<STA>/<CHA>.D/file
+    return (sta_dir.parent / str(t.year) / p.parent.parent.parent.name / p.parent.parent.name
+            / p.parent.name / f"{m['id']}.D.{t.year:04d}.{t.julday:03d}")
 
 
 def compare_pair(staged, lt):
@@ -129,9 +168,10 @@ def compare_pair(staged, lt):
         rec["n_staged"] = int(sum(len(t) for t, _ in canon["staged"].values()))
         return rec
     lb, rec["lt_sha256"] = _snapshot(lt)
+    lt_spill = {}
     for side, blob, path in (("lt", lb, lt),):
         try:
-            canon[side] = _canon(blob, path)
+            canon[side] = _canon(blob, path, spill=lt_spill)
         except ValueError as e:
             rec.update(verdict="conflict", reason=f"{side} {e}")
             return rec
@@ -157,12 +197,45 @@ def compare_pair(staged, lt):
         bad = np.flatnonzero(~same)
         if len(bad) and first is None:
             first = int(lt_t[bad[0]])
+    # LT samples that spill past the SDS day must exist, unchanged, in the
+    # staged file of the neighbouring day (else replacing would lose them).
+    if lt_spill and not (missing or differ):
+        n_spill = sum(len(t) for t, _ in lt_spill.values())
+        rec["lt_spill_samples"] = n_spill
+        nb = {}
+        for step in (-1, 1):
+            npth = _neighbour(staged, step)
+            if npth.exists():
+                nbytes, nsha = _snapshot(npth)
+                try:
+                    nb[step] = _canon(nbytes, npth)
+                except Exception as e:
+                    rec.update(verdict="conflict", reason=f"staged neighbour {npth.name} invalid: {e}"[:300])
+                    return rec
+                rec.setdefault("neighbour_sha256", {})[npth.name] = nsha
+        from obspy import UTCDateTime
+        mm = SDS_NAME.match(Path(staged).name)
+        day0 = UTCDateTime(year=int(mm["y"]), julday=int(mm["j"])).ns
+        s_missing = s_differ = 0
+        for rate, (sp_t, sp_v) in lt_spill.items():
+            for step, sel in ((-1, sp_t < day0), (1, sp_t >= day0)):
+                if not sel.any():
+                    continue
+                st_t, st_v = (nb.get(step) or {}).get(rate, (empty, empty))
+                a, b = _covered(sp_t[sel], sp_v[sel], st_t, st_v)
+                s_missing += a
+                s_differ += b
+        if s_missing or s_differ:
+            rec.update(verdict="conflict", reason="lt spill-over samples absent or different in the staged neighbouring day",
+                       lt_spill_not_in_staging=s_missing, lt_spill_value_differs=s_differ)
+            return rec
     if missing or differ:
         rec.update(verdict="conflict", reason="lt samples absent or different in staging",
                    lt_samples_not_in_staging=missing, lt_samples_value_differs=differ,
                    first_conflict_ns=first)
         return rec
-    same_shape = rec["n_staged"] == rec["n_lt"] and sorted(S) == sorted(L)
+    same_shape = (rec["n_staged"] == rec["n_lt"] and sorted(S) == sorted(L)
+                  and not lt_spill)
     rec["verdict"] = "identical" if same_shape else "superset"
     rec["staged_extra_samples"] = rec["n_staged"] - rec["n_lt"]
     return rec
