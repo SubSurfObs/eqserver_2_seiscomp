@@ -34,8 +34,8 @@ the sha256 of the staged and the LT file it was computed from:
 | `unreadable` | **hold** |
 
 **Implemented (Codex 2026-11-24 F4 and 2026-11-26 F1–F5), awaiting Codex re-review:**
-- Comparator: eqserver `scan/compare_lt.py` at 6bc289a. **Pinned sha256:
-  `c18f0a3bbc5b3f9daa2e4db811f146a7059ce911f40b6db20004848a1b483ddf`.** Staged files are validated before any verdict, including `write`.
+- Comparator: eqserver `scan/compare_lt.py` at 9b9a01d (2026-12-01: adds the midnight spill-over check; previous pin c18f0a3b superseded, its results moved to `eqserver_vwvx_compare/superseded_c18f0a3b/`). **Pinned sha256:
+  `62bd180937e48d7241120990f0339b34fcbf2570d25904800daa2349fe865ccc`.** Staged files are validated before any verdict, including `write`.
 - `sds_staging_ledger` branch `verdict-mode` (latest commit on that branch):
   `apply.py --verdicts F --comparator-sha <pin>`. Refuses a verdict file with
   duplicate paths or any other comparator. `identical` requires LT present and
@@ -74,3 +74,14 @@ has spot-checked the queue.
 Retire, renamed and never deleted: DL\* (BRIG 2020, LOCU 2021), SUM (BRTH,
 LRNW, LRSH, LRWS 2021), CDO (WLSH/WDSD 2018, HOGN 2019: noise-only fourth
 channel), HQ\*/CQ\* (one-minute labels 2019), CLIF 2025 blank-location files.
+
+## 2026-12-01: v1 day-files that run past midnight
+
+The first pipeline's early-June VW day-files hold samples past midnight (BEST
+2017: 101 of 129 day-files). `compare_lt` now sets an LT file's out-of-day
+samples apart and requires every one of them, unchanged, in the staged file of
+the neighbouring day; the in-day part is compared as before. Only when both
+are fully covered is the verdict `superset` (replace, old file kept renamed);
+otherwise `conflict`. The neighbour files' sha256 are recorded in the verdict.
+Staged files must still lie strictly within their day. Results computed by the
+previous comparator are refused by the pin.
