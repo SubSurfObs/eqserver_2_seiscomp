@@ -17,7 +17,10 @@ t0 + round(i * 1e9 / rate) in exact rational arithmetic.
   write      LT has no file at this path
   identical  same rates, same unique (time, value) samples
   superset   for every LT rate group, every LT sample exists in staging at the
-             same rate, time and value, and staging holds strictly more
+             same rate, time and value, and staging holds strictly more. LT
+             samples past midnight (v1 early-June files) must already be in the
+             active LT neighbour day-file; that file is then a recorded
+             `spill_dependencies` entry apply.py re-checks before replacing
   conflict   anything else (missing or differing LT sample, wrong identity,
              out-of-day samples, rates overlapping in time, ambiguous duplicates)
   unreadable a file could not be decoded
@@ -137,8 +140,31 @@ def _covered(lt_t, lt_v, st_t, st_v):
     return int((~has).sum()), int((has & ~same).sum())
 
 
+def _holds(path, part, lt_side):
+    """True if day-file `path` holds every (time, value) in `part`
+    ({rate: (times, values)}) at the same rate, with no differing value. The
+    file's own out-of-day samples are ignored when lt_side (an LT neighbour may
+    itself spill). Unreadable or invalid files hold nothing. The sha256 of the
+    bytes read is left in _holds.last_sha."""
+    _holds.last_sha = None
+    if not Path(path).exists():
+        return False
+    try:
+        blob, _holds.last_sha = _snapshot(path)
+        c = _canon(blob, path, spill={} if lt_side else None)
+    except Exception:
+        return False
+    empty = np.zeros(0, dtype=np.int64)
+    for rate, (t, v) in part.items():
+        st_t, st_v = c.get(rate, (empty, empty))
+        if any(_covered(t, v, st_t, st_v)):
+            return False
+    return True
+
+
 def _neighbour(staged, step):
-    """Staged SDS path of the same stream one day before (-1) or after (+1)."""
+    """SDS path (same root: staged or LT) of the same stream one day before
+    (-1) or after (+1)."""
     from obspy import UTCDateTime
     p = Path(staged)
     m = SDS_NAME.match(p.name)
@@ -197,38 +223,48 @@ def compare_pair(staged, lt):
         bad = np.flatnonzero(~same)
         if len(bad) and first is None:
             first = int(lt_t[bad[0]])
-    # LT samples that spill past the SDS day must exist, unchanged, in the
-    # staged file of the neighbouring day (else replacing would lose them).
+    # LT samples that spill past the SDS day (v1 early-June day-files) must
+    # already be held, unchanged, by the ACTIVE long-term neighbour day-file
+    # (Codex 2026-12-01 F1): replacing this file then loses nothing. Each
+    # neighbour actually relied on is recorded as a dependency (direction,
+    # SDS-relative path, the LT bytes' sha256); apply.py re-hashes it
+    # immediately before replacing and holds on any change (F2). When only the
+    # STAGED neighbour holds the spill, the verdict is a conflict marked
+    # spill_pending_neighbour: promote the neighbour first, then recompare.
     if lt_spill and not (missing or differ):
-        n_spill = sum(len(t) for t, _ in lt_spill.values())
-        rec["lt_spill_samples"] = n_spill
-        nb = {}
-        for step in (-1, 1):
-            npth = _neighbour(staged, step)
-            if npth.exists():
-                nbytes, nsha = _snapshot(npth)
-                try:
-                    nb[step] = _canon(nbytes, npth)
-                except Exception as e:
-                    rec.update(verdict="conflict", reason=f"staged neighbour {npth.name} invalid: {e}"[:300])
-                    return rec
-                rec.setdefault("neighbour_sha256", {})[npth.name] = nsha
         from obspy import UTCDateTime
         mm = SDS_NAME.match(Path(staged).name)
         day0 = UTCDateTime(year=int(mm["y"]), julday=int(mm["j"])).ns
-        s_missing = s_differ = 0
-        for rate, (sp_t, sp_v) in lt_spill.items():
-            for step, sel in ((-1, sp_t < day0), (1, sp_t >= day0)):
-                if not sel.any():
-                    continue
-                st_t, st_v = (nb.get(step) or {}).get(rate, (empty, empty))
-                a, b = _covered(sp_t[sel], sp_v[sel], st_t, st_v)
-                s_missing += a
-                s_differ += b
-        if s_missing or s_differ:
-            rec.update(verdict="conflict", reason="lt spill-over samples absent or different in the staged neighbouring day",
-                       lt_spill_not_in_staging=s_missing, lt_spill_value_differs=s_differ)
+        rec["lt_spill_samples"] = int(sum(len(t) for t, _ in lt_spill.values()))
+        deps, pending, lost = [], [], 0
+        for step in (-1, 1):
+            part = {}
+            for rate, (sp_t, sp_v) in lt_spill.items():
+                sel = (sp_t < day0) if step < 0 else (sp_t >= day0)
+                if sel.any():
+                    part[rate] = (sp_t[sel], sp_v[sel])
+            if not part:
+                continue
+            n_part = int(sum(len(t) for t, _ in part.values()))
+            lt_nb = _neighbour(lt, step)
+            rel = str(Path(*lt_nb.parts[-5:]))
+            if _holds(lt_nb, part, lt_side=True):
+                deps.append({"direction": step, "relpath": rel, "lt_sha256": _holds.last_sha,
+                             "spill_samples": n_part, "rates": sorted(part)})
+            elif _holds(_neighbour(staged, step), part, lt_side=False):
+                pending.append(rel)
+            else:
+                lost += n_part
+        if lost:
+            rec.update(verdict="conflict", lt_spill_not_held=lost,
+                       reason="lt spill-over samples held by neither the LT nor the staged neighbouring day")
             return rec
+        if pending:
+            rec.update(verdict="conflict", spill_pending_neighbour=pending,
+                       reason="lt spill-over samples only in the staged neighbouring day: "
+                              "promote that day first, then recompare")
+            return rec
+        rec["spill_dependencies"] = deps
     if missing or differ:
         rec.update(verdict="conflict", reason="lt samples absent or different in staging",
                    lt_samples_not_in_staging=missing, lt_samples_value_differs=differ,
