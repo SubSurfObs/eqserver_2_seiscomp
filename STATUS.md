@@ -7,6 +7,39 @@
 SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
 **Branch:** `rewrite-suds2sds` is the working branch (main has not been merged).
 
+## ▶ UPDATE 2026-11-30 (newest; read first)
+
+- **VW/VX re-sweep converted** into staging (~4.7 TB): queues
+  `/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r0` (VX) … `_r14` (VW; r1–r3
+  replaced by r4–r9 on 11-25; r10–r14 = release v3.1 reruns, VM folder
+  `vwvx_v3_1`, runner `~/vwvx_runner3.sh`, list `~/v3_prod/vwvx_runners2.txt`,
+  status `~/v3_prod/vwvx.status`). 201 done + 83 accepted-by-ruling
+  (`ops/du_v2/accept_vwvx.py`; was mid-write on a degraded share, idempotent —
+  rerun it) + 23 pending (reruns in progress; SCM2 2021, HOGN 2019 to diagnose;
+  WDSD 2019 needs a retry for 11-30 outage days).
+- **LOYU surface sensor** (Dan 11-30): RT130 channel 4 -> VW.LOYU.10.HHZ (plan
+  `rename_channels`, orientation 4). Proof day clean (Codex). Metadata epoch
+  for 10.HHZ requested from uom_seismic_metadata (via Dan).
+- **Copy step cleared by Codex 11-30 for pre-2025 years, one promoter**
+  (`reviews/2026-11-30_vwvx_copy_loyu_fix_rereview.md`). Comparator
+  `scan/compare_lt.py` sha256 c18f0a3b… (pinned; release folder verified).
+  apply.py: `sds_staging_ledger` branch `verdict-mode`; promoter: eqserver branch
+  `promote-verdicts` (4f01e29; holds years >= 2025). Handoff:
+  `docs/handoff_vwvx_promotion.md`. **Next:** run `~/compare_vwvx.sh` on the VM
+  (detached) once the staging share is responsive, then hand verdicts + branches
+  + pin to seiscomp_server_uom. Codex follow-ups (non-blocking): hard-link test in
+  dev1 preflight; regression for the 2025 hold.
+- **Mediaflux:** staging share severely slow on 11-30 after RCS's SMB patch
+  (small reads > 2 min); VM mounts use vers=3.1.1 since 11-18 (fstab still 3.0:
+  Dan to approve making it permanent).
+- VM disk keeper `~/disk_keeper.py` (started by `~/start_keeper.sh`) archives
+  DONE units' file lists to the share every 5 min; log `~/v3_prod/disk_keeper.log`.
+- **Queued for later (Dan):** raw-archive thin snapshot (one waveform file per
+  station-day + all metadata files, include:true stations only, ~7–10 GB, tar per
+  network; possible Zenodo with restricted access).
+- Claude session: `claude --resume bcbf0d39-627c-4392-9cf4-4022aead2a62`
+  (from this folder). Codex: `codex resume 01a14756-53eb-75a0-a8c3-a9bae0e54962`.
+
 ## ▶ UPDATE 2026-11-24 (newest)
 
 - **DU: conversion complete.** All queues converted and Codex-cleared; the last
