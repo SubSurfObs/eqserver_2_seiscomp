@@ -27,9 +27,17 @@ def log(msg):
         f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + msg + "\n")
 
 
-def finished_units():
+# (list dir, archive dir, queues whose DONE records count) — 2026-12-02: v3.2
+# reconversion lists count as finished only when DONE in the v3.2 queues.
+PAIRS = [(SEL, ARCH, "/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r*"),
+         (os.path.expanduser("~/v3_prod/selections_vwvx_v3_2"),
+          "/mnt/seiscomp_staging/eqserver_v3_selections/vwvx_v3_2",
+          "/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r2[0-9]")]
+
+
+def finished_units(qglob="/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r*"):
     out = set()
-    for q in glob("/mnt/seiscomp_staging/eqserver_sweep_vwvx_v3_r*"):
+    for q in glob(qglob):
         # DONE only: a failed unit may be rerun, and its fresh list must not be
         # archived between build and conversion (2026-11-30, LOYU 2016).
         for name in ("convert_done.jsonl",):
@@ -51,10 +59,10 @@ def sha(path, opener=open):
 
 
 def one_pass():
-    done = finished_units()
     open_now = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
     freed = n = 0
-    for f in sorted(glob(SEL + "/*.selection.sqlite")):
+    for f, ARCH, done in ((f, a, d) for sel, a, qg in PAIRS for d in [finished_units(qg)]
+                          for f in sorted(glob(sel + "/*.selection.sqlite"))):
         b = os.path.basename(f)
         net, sta, y = b.split(".")[:3]
         if (sta, int(y)) not in done or b in open_now:
