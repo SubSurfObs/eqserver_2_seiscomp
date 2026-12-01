@@ -151,14 +151,18 @@ def main():
         check("spill held by the active LT neighbour: superset with that dependency",
               v(r) == "superset" and r["lt_spill_samples"] == 300 and len(r["spill_dependencies"]) == 1
               and dep["direction"] == 1 and dep["relpath"] == "2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.167"
-              and dep["lt_sha256"] == compare_lt._snapshot(lnb)[1] and dep["spill_samples"] == 300, str(r))
+              and dep["accepted_lt_sha256"][0] == compare_lt._snapshot(lnb)[1] and dep["held_by"] == ["lt", "staged"]
+              and dep["spill_samples"] == 300, str(r))
         check("only the neighbour actually used is recorded (no day 165)",
               all(d["direction"] == 1 for d in r["spill_dependencies"]), str(r))
-        # LT neighbour absent, staged neighbour holds it: pending, not replaceable yet
+        # LT neighbour absent, staged neighbour holds it: allowed only once that
+        # staged file is live (its sha is the only accepted version)
         lnb.unlink()
         r = compare_pair(sday, lday)
-        check("spill only in the staged neighbour: conflict, pending neighbour promotion",
-              v(r) == "conflict" and r.get("spill_pending_neighbour") == ["2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.167"], str(r))
+        snb = S_ / "2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.167"
+        check("spill only in the staged neighbour: superset that needs that staged file live",
+              v(r) == "superset" and r["spill_dependencies"][0]["accepted_lt_sha256"] == [compare_lt._snapshot(snb)[1]]
+              and r["spill_dependencies"][0]["held_by"] == ["staged"], str(r))
         # LT neighbour differs in a spilled value, staged neighbour also lacks it: lost
         sds(L_, 2019, 167, [(0, np.arange(1000, 1400) + 1)])
         sds(S_, 2019, 167, [(100, np.arange(10))])

@@ -19,8 +19,9 @@ t0 + round(i * 1e9 / rate) in exact rational arithmetic.
   superset   for every LT rate group, every LT sample exists in staging at the
              same rate, time and value, and staging holds strictly more. LT
              samples past midnight (v1 early-June files) must already be in the
-             active LT neighbour day-file; that file is then a recorded
-             `spill_dependencies` entry apply.py re-checks before replacing
+             LT neighbour day-file live at replace time (current LT, or the
+             staged neighbour once installed); recorded in `spill_dependencies`,
+             enforced by apply.py
   conflict   anything else (missing or differing LT sample, wrong identity,
              out-of-day samples, rates overlapping in time, ambiguous duplicates)
   unreadable a file could not be decoded
@@ -223,20 +224,21 @@ def compare_pair(staged, lt):
         bad = np.flatnonzero(~same)
         if len(bad) and first is None:
             first = int(lt_t[bad[0]])
-    # LT samples that spill past the SDS day (v1 early-June day-files) must
-    # already be held, unchanged, by the ACTIVE long-term neighbour day-file
-    # (Codex 2026-12-01 F1): replacing this file then loses nothing. Each
-    # neighbour actually relied on is recorded as a dependency (direction,
-    # SDS-relative path, the LT bytes' sha256); apply.py re-hashes it
-    # immediately before replacing and holds on any change (F2). When only the
-    # STAGED neighbour holds the spill, the verdict is a conflict marked
-    # spill_pending_neighbour: promote the neighbour first, then recompare.
+    # LT samples that spill past the SDS day (v1 early-June day-files) must be
+    # held, unchanged, by the neighbouring day-file that is LIVE in LT at the
+    # moment this file is replaced (Codex 2026-12-01 F1). Each neighbour relied
+    # on is recorded (direction, SDS-relative path, rates, sample count) with
+    # the sha256 of every version of it that holds the spill: the current LT
+    # file and/or the staged file that will replace it. apply.py replaces this
+    # file only while the live LT neighbour is one of those exact versions, and
+    # holds otherwise (F2); a chain of spilling days clears in one apply run
+    # because apply works backwards and retries held dependants.
     if lt_spill and not (missing or differ):
         from obspy import UTCDateTime
         mm = SDS_NAME.match(Path(staged).name)
         day0 = UTCDateTime(year=int(mm["y"]), julday=int(mm["j"])).ns
         rec["lt_spill_samples"] = int(sum(len(t) for t, _ in lt_spill.values()))
-        deps, pending, lost = [], [], 0
+        deps, lost = [], 0
         for step in (-1, 1):
             part = {}
             for rate, (sp_t, sp_v) in lt_spill.items():
@@ -247,22 +249,20 @@ def compare_pair(staged, lt):
                 continue
             n_part = int(sum(len(t) for t, _ in part.values()))
             lt_nb = _neighbour(lt, step)
-            rel = str(Path(*lt_nb.parts[-5:]))
+            accepted, held_by = [], []
             if _holds(lt_nb, part, lt_side=True):
-                deps.append({"direction": step, "relpath": rel, "lt_sha256": _holds.last_sha,
-                             "spill_samples": n_part, "rates": sorted(part)})
-            elif _holds(_neighbour(staged, step), part, lt_side=False):
-                pending.append(rel)
-            else:
+                accepted.append(_holds.last_sha); held_by.append("lt")
+            if _holds(_neighbour(staged, step), part, lt_side=False):
+                accepted.append(_holds.last_sha); held_by.append("staged")
+            if not accepted:
                 lost += n_part
+                continue
+            deps.append({"direction": step, "relpath": str(Path(*lt_nb.parts[-5:])),
+                         "accepted_lt_sha256": accepted, "held_by": held_by,
+                         "spill_samples": n_part, "rates": sorted(part)})
         if lost:
             rec.update(verdict="conflict", lt_spill_not_held=lost,
                        reason="lt spill-over samples held by neither the LT nor the staged neighbouring day")
-            return rec
-        if pending:
-            rec.update(verdict="conflict", spill_pending_neighbour=pending,
-                       reason="lt spill-over samples only in the staged neighbouring day: "
-                              "promote that day first, then recompare")
             return rec
         rec["spill_dependencies"] = deps
     if missing or differ:
