@@ -34,8 +34,8 @@ the sha256 of the staged and the LT file it was computed from:
 | `unreadable` | **hold** |
 
 **Implemented (Codex 2026-11-24 F4 and 2026-11-26 F1–F5), awaiting Codex re-review:**
-- Comparator: eqserver `scan/compare_lt.py` at 9b9a01d (2026-12-01: adds the midnight spill-over check; previous pin c18f0a3b superseded, its results moved to `eqserver_vwvx_compare/superseded_c18f0a3b/`). **Pinned sha256:
-  `62bd180937e48d7241120990f0339b34fcbf2570d25904800daa2349fe865ccc`.** Staged files are validated before any verdict, including `write`.
+- Comparator: eqserver `scan/compare_lt.py` at 105957d (2026-12-01: midnight spill-over check with live-neighbour dependencies, Codex 2026-12-01 F1-F4; earlier pins c18f0a3b, 62bd1809, f59853d2 superseded, their results in `eqserver_vwvx_compare/superseded_*/`). VM release folder `~/projects/SubSurfObs_releases/compare_v3`. **Pinned sha256:
+  `763674645722c5d01e49f67300b9c16a1c20003822a04377a771d406355d7efb`.** apply.py: `sds_staging_ledger` branch `verdict-mode` at or after the 2026-12-01 spill-dependency commit (required: older apply.py ignores `spill_dependencies`). Staged files are validated before any verdict, including `write`.
 - `sds_staging_ledger` branch `verdict-mode` (latest commit on that branch):
   `apply.py --verdicts F --comparator-sha <pin>`. Refuses a verdict file with
   duplicate paths or any other comparator. `identical` requires LT present and
@@ -78,10 +78,16 @@ channel), HQ\*/CQ\* (one-minute labels 2019), CLIF 2025 blank-location files.
 ## 2026-12-01: v1 day-files that run past midnight
 
 The first pipeline's early-June VW day-files hold samples past midnight (BEST
-2017: 101 of 129 day-files). `compare_lt` now sets an LT file's out-of-day
-samples apart and requires every one of them, unchanged, in the staged file of
-the neighbouring day; the in-day part is compared as before. Only when both
-are fully covered is the verdict `superset` (replace, old file kept renamed);
-otherwise `conflict`. The neighbour files' sha256 are recorded in the verdict.
-Staged files must still lie strictly within their day. Results computed by the
-previous comparator are refused by the pin.
+2017: 101 of 129 day-files), and their neighbour days lack those seconds (the
+original midnight-loss bug). `compare_lt` sets an LT file's out-of-day samples
+apart and, per direction, records a `spill_dependencies` entry: the neighbour
+day's SDS path and the sha256 of every version of it that holds the spill —
+the current LT file and/or the staged file that will replace it. If neither
+holds it: `conflict`. apply.py replaces a spill-bearing file only while the live
+LT neighbour is one of those exact versions (checked in the decision and again
+just before the rename), works newest day first and retries spill-held files
+after each pass that installed something, so a chain of spilling days clears in
+one run; anything still unproven is held (non-zero exit). The dependencies are
+copied into the ledger event. A Dec-31 file whose neighbour is in the next year
+holds until that year is promoted; then rerun apply on the earlier year.
+Staged files must still lie strictly within their day.
