@@ -6,6 +6,8 @@ sha256, and removed locally. The controls restore a list from the share when
 a later year needs it, so nothing is lost. Logs free space each pass and
 writes ALARM lines when free space is under the build threshold."""
 import gzip
+import re
+import zlib
 import hashlib
 import json
 import os
@@ -57,9 +59,19 @@ def one_pass():
         net, sta, y = b.split(".")[:3]
         if (sta, int(y)) not in done or b in open_now:
             continue
+        # 2026-12-01: a running conversion of ANY year of this station may read
+        # this list as its previous-year context (STBK 2022 lost its 2021 list)
+        if re.search(rf"--sta(tions)? {re.escape(sta)}( |$)", open_now, re.M) or f"{net}.{sta}." in open_now:
+            continue
         g = f"{ARCH}/{net}.{sta}/{b}.gz"
         try:
             os.makedirs(os.path.dirname(g), exist_ok=True)
+            if os.path.exists(g):
+                try:
+                    sha(g, gzip.open)
+                except (EOFError, OSError, zlib.error):
+                    log(f"corrupt archive {b}.gz rewritten")
+                    os.remove(g)
             if not os.path.exists(g):
                 with open(f, "rb") as i, gzip.open(g + ".partial", "wb") as o:
                     shutil.copyfileobj(i, o)
