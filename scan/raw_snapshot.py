@@ -9,7 +9,8 @@ Selection (from the Level-1 indexes; the EqServer tree is not re-walked):
             has one, else telemetry; the one whose HHMM is nearest 12:00
             (ties broken by path). Years before 2012 are excluded (Dan's .wrno
             ruling; pre-2012 directories are bogus-date artefacts).
-  metadata  every file the index classes as role='metadata' (Gecko .ss etc.)
+  metadata  every file the index classes as role='metadata' (Gecko .ss), plus
+            ancillary files it leaves 'unknown': .ss.gz, .soh, .csv, .dat, .ka2
 
   --plan   writes the selection as TSV + a per-network summary; copies nothing.
   --copy   copies the planned files to OUT/<NET>/<STA>/<original archive
@@ -47,7 +48,14 @@ SELECT path, file_year, file_month, file_day, recorder_type, source_type, hhmm, 
     AND (exclude_reason IS NULL OR exclude_reason IN ('single_channel', 'unparsed')))
 WHERE rn = 1
 """
-META_SQL = "SELECT path, size_bytes FROM files WHERE role = 'metadata'"
+# metadata = what the index classes as metadata (Gecko .ss) PLUS ancillary files
+# it leaves as role='unknown' (census 2026-12-02): gzipped settings snapshots
+# (TPSOP *.ss.gz), recorder state-of-health (.soh: HMV1, HODL), and the few
+# .csv / .dat / .ka2 logs. Not included: rsync temp files, garbled names,
+# unparsed waveform (.msd, .zip), extensionless entries.
+META_SQL = """SELECT path, size_bytes FROM files WHERE role = 'metadata'
+   OR (role = 'unknown' AND (lower(path) LIKE '%.ss.gz' OR lower(path) LIKE '%.soh'
+       OR lower(path) LIKE '%.csv' OR lower(path) LIKE '%.dat' OR lower(path) LIKE '%.ka2'))"""
 
 
 def find_index(net, sta):
