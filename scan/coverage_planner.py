@@ -675,9 +675,21 @@ def choose_day(cands, know: ChannelKnowledge, month_key, next_first=None):
                 slots |= reach[f["path"]]
             return slots
 
+        def claimed(files):
+            # Codex 2026-12-02 F2: PROVEN coverage (each file's nominal start
+            # minute) ranks first; generous reach only breaks ties. Ranking by
+            # reach alone let one sparse telemetry stub (BEST 2018-03-30
+            # 14:36 _DHZ, 15.5 h, 99.9% flat) outrank BEST's dense
+            # minute-by-minute disk population for Z. Every other population
+            # is still authorised for its full reach as lower-priority fill.
+            slots = set()
+            for f in files:
+                slots |= claim[f["path"]]
+            return len(slots)
+
         ranked = sorted(
             ((pk, fs, coverage(fs)) for pk, fs in carriers.items()),
-            key=lambda t: (len(t[2]),
+            key=lambda t: (claimed(t[1]), len(t[2]),
                            0.5 if t[1][0]["source"] == "disk" else 0.0,
                            sum(f["size"] for f in t[1])),
             reverse=True)

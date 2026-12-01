@@ -127,6 +127,40 @@ def main():
     check("2nd-ranked copy outranks 3rd regardless of path order",
           pb is not None and pc is not None and pb < pc, f"B={pb} C={pc}")
 
+    # 9. Codex 2026-12-02 F2, BEST 2018-03-30 shape: a dense one-minute disk
+    #    population must win Z over ONE long sparse telemetry file whose
+    #    reach runs to the next day; the telemetry still fills where disk
+    #    has no file.
+    know = ChannelKnowledge(probe_enabled=False)
+    D = [cand("disk", f"{h:02d}{m:02d}", source="disk") for h in range(0, 2) for m in range(60)]
+    T = [cand("tele", "0010")]
+    sel, _r, _g, _b = choose_day(D + T, know, MK, next_first={"disk": 0, "tele": 440})
+    zt = sel[T[0]["path"]]
+    check("BEST shape: dense disk population is the Z winner",
+          sel[D[0]["path"]].get("by_orient", {}).get("Z", "").startswith("winner")
+          and zt.get("by_orient", {}).get("Z", "").startswith("gap_fill"), str(zt.get("by_orient")))
+    check("BEST shape: long telemetry still authorised beyond the disk files",
+          "0200" in window(sel, T[0]) and "0300" in window(sel, T[0]), str(window(sel, T[0])[-1:]))
+
+    # 10. WLSH shape: disk carries only Z; telemetry is the N winner.
+    know = ChannelKnowledge(probe_enabled=False)
+    DZ = [cand("disk", f"00{m:02d}", source="disk") for m in range(30)]
+    TN = [dict(cand("tele", f"00{m:02d}"), path=f"/x/tele/2025-06-13 00{m:02d} 00 STA_HHN.mseed.zip",
+               chan_suffix="_HHN") for m in range(30)]
+    sel, _r, _g, _b = choose_day(DZ + TN, know, MK)
+    check("WLSH shape: telemetry wins N where disk lacks it",
+          sel[TN[0]["path"]].get("by_orient", {}).get("N", "").startswith("winner"))
+
+    # 11. BEGA shape: a near-complete telemetry population beats a
+    #     three-minute disk population.
+    know = ChannelKnowledge(probe_enabled=False)
+    TT = [cand("tele", f"{h:02d}{m:02d}") for h in range(24) for m in range(60)][:1438]
+    DD = [cand("disk", hm, source="disk") for hm in ("1200", "1201", "1202")]
+    sel, _r, _g, _b = choose_day(TT + DD, know, MK)
+    check("BEGA shape: 1,438-minute telemetry beats 3-minute disk",
+          sel[TT[0]["path"]].get("by_orient", {}).get("Z", "").startswith("winner")
+          and sel[DD[0]["path"]].get("by_orient", {}).get("Z", "").startswith("gap_fill"))
+
     if FAILURES:
         print(f"\n{len(FAILURES)} span test(s) FAILED: {FAILURES}")
         return 1
