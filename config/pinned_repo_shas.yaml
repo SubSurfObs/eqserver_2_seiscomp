@@ -20,7 +20,7 @@
 # code_roots = the whole repo aborts (strictest).
 repos:
   eqserver_2_seiscomp:
-    pinned: "96c8516"    # release v3.1: v3.0 + LOYU surface sensor (orientation 4, rename_channels), settable day limit
+    pinned: "513b640"    # release v3.2: v3.1 + claim-first source ranking (Codex 2026-12-02 F2; stub-over-disk fix)
     code_roots: [scan]
   sudspy:
     pinned: 753feaf      # DU release v2: recover_truncated
