@@ -1,8 +1,44 @@
-# Handoff — promoting the VW/VX re-sweep (release v3.0)
+# Handoff — promoting the VW/VX re-sweep (releases v3.0/v3.1, reconversion v3.2)
 
 For `seiscomp_server_uom`. Written 2026-11-24 by the conversion session.
 Codex: plan `reviews/2026-11-18_vwvx_resweep_plan.md` (F1, F2),
 release `reviews/2026-11-24_vwvx_release_v30.md`.
+
+## ▶ 2026-12-02 — BATCH 1: the 53 station-years cleared to copy now (read this first)
+
+Codex cleared these 53 pre-2025 station-years
+(`reviews/2026-12-02_vwvx_rankcheck_and_reconvert.md`): the stub-over-disk
+ranking fix provably changes none of their file choices, so their staged output
+is exactly what the fixed pipeline produces.
+
+- **List:** `/mnt/seiscomp_staging/eqserver_vwvx_compare/BATCH1_53_units.txt`
+  (receipts: `rankcheck_receipts_2026-12-02.jsonl`, `unchanged: true`).
+- **Queues they live in:** `eqserver_sweep_vwvx_v3_r0` (18, all VX), `_r1`,
+  `_r4`–`_r9`, `_r11`.
+- **The other 247 pre-2025 runs in those queues are held `SUPERSEDED`**
+  (reconverting now with release v3.2 into `_r20`–`_r25`). The promoter reads
+  holds only at startup, so **start a fresh promoter process**. 2025–26 years
+  stay held (`--live-from-year 2025`).
+- **Verdicts:** `/mnt/seiscomp_staging/eqserver_vwvx_compare/<NET>.<STA>.<YEAR>.jsonl`.
+  Comparator pin `763674645722c5d01e49f67300b9c16a1c20003822a04377a771d406355d7efb`.
+- **Code:**
+  - `sds_staging_ledger` branch `verdict-mode` at **≥ 4e2946f**. This includes
+    the spill-dependency enforcement and the unwind fixes (Codex 2026-12-02);
+    older apply.py ignores `spill_dependencies`.
+  - Promoter: eqserver branch `promote-verdicts` (4f01e29).
+- **Rules:**
+  - `write` → write.
+  - `identical` → skip.
+  - `superset` → replace, with the old file renamed `.pre-eqserver-v3.<run_id>`.
+  - Midnight-spill files are replaced only while their recorded neighbour is
+    live. apply.py works newest day first and retries, so chains clear in one
+    run.
+  - `conflict` → held. Option B (replacing conflicts) is **not** approved.
+- **One promoter at a time.** Run the dev1 preflight first, including the
+  hard-link test.
+
+Batch 2 (the 247 reconverted station-years) follows queue by queue as their
+comparisons finish; same rules, queues `_r20`–`_r25`.
 
 ## What is different from DU
 
