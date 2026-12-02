@@ -3,9 +3,38 @@
 > Single "you are here" file for every agent and model. Update it at the end
 > of every session. Keep it under ~150 lines; move detail into `docs/`.
 
-**Last updated:** 2026-10-16 (evening: re-verified on the VMs — mounts, repo
+**Last updated:** 2026-12-02 (see top section); earlier header: 2026-10-16 (evening: re-verified on the VMs — mounts, repo
 SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
 **Branch:** `rewrite-suds2sds` is the working branch (main has not been merged).
+
+## ▶ UPDATE 2026-12-02 (newest; read first)
+
+- **VW/VX:**
+  - The comparison against LT found a selection defect: reach-first ranking let
+    a sparse, flat telemetry stub (BEST 2018-03-30) outrank dense disk.
+  - Fixed with claim-first ranking (Codex-cleared). Release **v3.2** (pin
+    dc0f9f5; VM `vwvx_v3_2`).
+  - `ops/du_v2/rankcheck.py` (exact, matched the full rebuild 22/22): 53 of 300
+    pre-2025 station-years are unaffected → **batch 1 handed to
+    seiscomp_server_uom** (`docs/handoff_vwvx_promotion.md`).
+  - The 247 affected are **reconverting now**: runner `~/vwvx_runner4.sh`,
+    queues `_r20`–`_r25`, status `~/v3_prod/vwvx4.status`, about 2 days from
+    2026-12-02 12:00Z.
+  - Old runs are held SUPERSEDED. The comparison re-runs each unit as it
+    finishes (`~/compare_vwvx.sh`, pin 76367464…).
+- **Midnight spill:** apply.py `verdict-mode` ≥ 4e2946f enforces
+  live-neighbour dependencies (Codex-cleared).
+- **DU:** all in LT (6 `_rebuild_s4` units copied 12-02).
+  - Codex's independent DU audit is running
+    (`reviews/2026-12-02_du_post_conversion_audit.md` on `codex-break`).
+  - It found 628 readable 2026 days missing at 11 stations: the conversion used
+    a stale ~2026-05-28 index.
+  - **EqServer is still receiving data** (LKHRT to today). Dan to alert David
+    Love (remind him).
+  - DU cleanup sweep plus a final top-up of all networks near the end of
+    December.
+- **Raw snapshot** done: `/mnt/seiscomp_staging/eqserver_raw_snapshot/`
+  (3 tarballs, 7.6 GB, checksums verified).
 
 ## ▶ UPDATE 2026-11-30 (newest; read first)
 
