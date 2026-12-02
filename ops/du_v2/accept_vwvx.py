@@ -61,12 +61,20 @@ superseded = {e.get("run_id") for q in QUEUES for e in _held_rows(q)
               if "SUPERSEDED" in (e.get("reason") or "")}
 done = {(r["sta"], int(r["year"])) for q in QUEUES for r in rows(q, "convert_done.jsonl")
         if r.get("run_id") not in superseded}
+sup_ts = {}
+for q in QUEUES:
+    for e in _held_rows(q):
+        if "SUPERSEDED" in (e.get("reason") or ""):
+            k = (e["sta"], int(e["year"]))
+            sup_ts[k] = max(sup_ts.get(k, ""), e.get("ts", ""))
 latest = {}
 for q in QUEUES:
     for r in rows(q, "convert_failed.jsonl"):
         k = (r["sta"], int(r["year"]))
         if k in done:
             continue
+        if k in sup_ts and r.get("ts", "") <= sup_ts[k]:
+            continue        # a failure of the superseded generation
         if k not in latest or r.get("ts", "") > latest[k][1].get("ts", ""):
             latest[k] = (q, r)
 accepted, left = [], []
