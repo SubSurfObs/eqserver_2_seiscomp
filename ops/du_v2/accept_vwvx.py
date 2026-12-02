@@ -42,7 +42,25 @@ def rows(q, name):
         return []
 
 
-done = {(r["sta"], int(r["year"])) for q in QUEUES for r in rows(q, "convert_done.jsonl")}
+def _held_rows(q):
+    out = []
+    try:
+        for l in open(os.path.join(q, "held.jsonl")):
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                pass
+    except FileNotFoundError:
+        pass
+    return out
+
+
+# 2026-12-03: a done record whose run is held SUPERSEDED (v3.2 reconversion)
+# no longer counts; the unit is judged by its new run.
+superseded = {e.get("run_id") for q in QUEUES for e in _held_rows(q)
+              if "SUPERSEDED" in (e.get("reason") or "")}
+done = {(r["sta"], int(r["year"])) for q in QUEUES for r in rows(q, "convert_done.jsonl")
+        if r.get("run_id") not in superseded}
 latest = {}
 for q in QUEUES:
     for r in rows(q, "convert_failed.jsonl"):
