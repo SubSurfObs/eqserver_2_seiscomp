@@ -33,8 +33,9 @@ SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
     Love (remind him).
   - DU cleanup sweep plus a final top-up of all networks near the end of
     December.
-- **Raw snapshot** done: `/mnt/seiscomp_staging/eqserver_raw_snapshot/`
-  (3 tarballs, 7.6 GB, checksums verified).
+- **PRODUCT — raw-archive snapshot** done: `/mnt/seiscomp_staging/eqserver_raw_snapshot/`
+  (3 tarballs, 8.3 GB total, 611,815 original files, checksums verified on the share).
+  Documented as a first-order product: `docs/raw_snapshot.md`.
 
 ## ▶ UPDATE 2026-11-30 (newest; read first)
 
