@@ -7,7 +7,49 @@
 SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
 **Branch:** `rewrite-suds2sds` is the working branch (main has not been merged).
 
-## ▶ UPDATE 2026-12-02 (newest; read first)
+## ▶ UPDATE 2026-12-06 (newest; read first)
+
+- **VW/VX v3.2 reconversion:** 246 of 247 done (failures accepted under the
+  standing rulings; HOGN 2019 as before). NARR 2023 is re-running alone: it hits
+  phase3's hard-coded 3 h watchdog when the VM is busy. If it fails again, make
+  the watchdog configurable (env var, recorded in the manifest) and get a quick
+  Codex look.
+- **Copy to LT:**
+  - **Batch 1** (53 unaffected station-years) is being copied by
+    seiscomp_server_uom on ledger `verdict-mode` c623d87 (Codex PROCEED
+    2026-12-05). The first 10 units were verified byte-for-byte by Claude
+    (`/tmp/postcheck.py` on the VM).
+  - **Batch 2** (238 reconverted station-years, queues `_r20`–`_r25`) is ready:
+    `eqserver_vwvx_compare/BATCH2_units.txt`.
+  - Small batch 3 to follow: 8 newly accepted units plus NARR 2023.
+- **Conflicts (option B) deferred, Dan 2026-12-06: "we can take our time".**
+  About 31k batch-2 day-files (17%) differ from the June v1 LT copies and stay
+  held (old copy live). Replacing them needs Codex's F5 gate:
+  - an independent all-source check per day-channel, showing staged samples
+    match the raw source;
+  - that check also showing every uniquely covered interval is present;
+  - the result recorded with hashes.
+
+  Not urgent; do after VW/VX batches land.
+- **agoslog (EqServer ingest host) rescue**, all to
+  `/mnt/seiscomp_staging/eqserver_agoslog_rescue/`:
+  - **Done and verified:**
+    - MySQL `eqsuite` dump: the catalogue/reference part (37,772 events,
+      53,639 locations) and the arrival/health part (36.8 M picks);
+    - eqwatch pick logs 2012–2026 (613 MB).
+  - **Copying:**
+    - the hidden FTP inbox `.in` (17 GB; STBK 2021-06-11..07-13 exist ONLY
+      there; TRPU 2016 gaps);
+    - `trigarchive` (108 GB).
+  - `mseed` (1.8 TB) is legacy EqConvert output: not saving it unless Dan says
+    otherwise.
+- **To do:**
+  - convert the inbox-only STBK/TRPU data in the end-December cleanup sweep;
+  - document the agoslog rescue as a product beside `docs/raw_snapshot.md`.
+- David Love has been alerted (Dan, 2026-12-05) that EqServer is still receiving
+  data.
+
+## ▶ UPDATE 2026-12-02
 
 - **VW/VX:**
   - The comparison against LT found a selection defect: reach-first ranking let
