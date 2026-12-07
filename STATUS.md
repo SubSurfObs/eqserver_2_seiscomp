@@ -31,6 +31,13 @@ SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
   - the result recorded with hashes.
 
   Not urgent; do after VW/VX batches land.
+- **Accelerometer-only periods** (Dan 2026-12-07):
+  - Ruling: convert them as accelerometer channels (CN?/HN? by rate, location
+    00) where a file has no velocity channels. **ON HOLD, low priority.**
+  - Known cases: VX CREM 2012 and LILL 2013 (whole years: c04-c06 only, x/y/z),
+    part of LILL 2012; DU S88U 2012-13 and ROBE 2017-18 (from Codex's audit).
+  - Census: VM `~/v3_prod/accel_census.txt`.
+  - Until then, CREM 2012 / LILL 2013 count as empty (nothing to copy).
 - **agoslog (EqServer ingest host) rescue**, all to
   `/mnt/seiscomp_staging/eqserver_agoslog_rescue/`:
   - **Done and verified:**
