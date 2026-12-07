@@ -66,9 +66,12 @@ def main():
         vf.write_text(r + "\n" + r + "\n" + json.dumps({"staged": str(files[1]), "comparator_sha256": sha}) + "\n")
         check("duplicate verdict path", any("duplicate" in p for p in verdict_file_problems(vf, entry, sha)))
     # --- 2026-12-07 partial commits: classification of what stayed held
-    def out(lines, held, fail=0, rc=1):
+    def out(lines, held, fail=0, rc=None, marker=True, marker_rc=None):
+        rc = (1 if (held or fail) else 0) if rc is None else rc
+        mk = ("\nAPPLY_COMPLETE rc=%d write=1 override=1 skip=0 held=%d fail=%d\n"
+              % (rc if marker_rc is None else marker_rc, held, fail)) if marker else ""
         return partial_outcome(rc, {"write": 1, "override": 1, "skip": 0, "fail": fail, "held": held},
-                               "\n".join(lines) + "\nwrite=1  override=1  skip=0  fail=%d\nheld=%d\n" % (fail, held))
+                               "\n".join(lines) + "\nwrite=1  override=1  skip=0  fail=%d\nheld=%d\n" % (fail, held) + mk)
     W = "VW.X.00.HHZ.2019.160                                    write     verdict write: LT absent"
     C = "VW.X.00.HHZ.2019.161                                    hold      verdict conflict: lt samples absent or different in staging"
     S = "VW.X.00.HHZ.2019.365                                    hold      spill neighbour 2020/VW/X/HHZ.D/VW.X.00.HHZ.D.2020.001 not in LT"
@@ -82,12 +85,18 @@ def main():
     check("an unexpected hold reason: whole unit held", o == "held" and "unexpected" in i["why"], (o, i))
     o, i = out([W, C], 1, fail=1)
     check("any failed file: whole unit held", o == "held", (o, i))
-    o, i = out([W], 0, rc=0)
+    o, i = out([W], 0)
     check("no holds, rc 0: promoted", o == "promoted", (o, i))
+    o, i = out([W, C], 1, rc=2, marker=False)
+    check("F2: rc 2 after a valid summary (no marker): held, never promoted", o == "held", (o, i))
+    o, i = out([W, C], 1, rc=1, marker=False)
+    check("F2: exception after the summary (rc 1, no marker): held", o == "held", (o, i))
+    o, i = out([W, C], 1, rc=1, marker_rc=0)
+    check("F2: marker rc disagrees with the exit code: held", o == "held", (o, i))
     o, i = out([W, C], 2)
     check("summary/line disagreement: held", o == "held", (o, i))
     S2 = "VW.X.00.HHZ.2019.364                                    override  verdict superset (+5 samples)"
-    o, i = out(["VW.X.00.HHZ.2019.364                                    hold      spill neighbour 2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.365 is not a version holding the spill", S2], 0, rc=0)
+    o, i = out(["VW.X.00.HHZ.2019.364                                    hold      spill neighbour 2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.365 is not a version holding the spill", S2], 0)
     check("a spill file deferred then installed on a later pass is not a hold", o == "promoted", (o, i))
     R = "VW.X.00.HHZ.2019.170                                    restore   spill neighbour x changed; interrupted replace: old file put back"
     o, i = out([W, R], 1)

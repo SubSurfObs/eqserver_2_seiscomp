@@ -113,6 +113,19 @@ def partial_outcome(rc: int, summary: dict | None, stdout: str) -> tuple[str, di
     not an expected class, makes the unit 'held' for review."""
     if summary is None:
         return "retry", {"why": "no apply summary"}
+    # Codex 2026-12-07 F2: apply.py prints APPLY_COMPLETE only after every file
+    # action and its provenance records. Without it (fatal exit or exception
+    # after the summary), or with a disagreeing rc/count, nothing is recorded
+    # as promoted.
+    m = re.search(r"^APPLY_COMPLETE rc=(\d+) write=(\d+) override=(\d+) skip=(\d+) held=(\d+) fail=(\d+)\s*$",
+                  stdout, re.M)
+    if not m:
+        return "held", {"why": f"apply did not complete (rc={rc}, no APPLY_COMPLETE marker)"}
+    m_rc, _, _, _, m_held, m_fail = (int(x) for x in m.groups())
+    if m_rc != rc or m_held != summary.get("held", -1) or m_fail != summary.get("fail", -1):
+        return "held", {"why": f"apply exit/marker disagree (rc={rc}, marker rc={m_rc} held={m_held} fail={m_fail})"}
+    if rc != (1 if (m_held or m_fail) else 0):
+        return "held", {"why": f"unexpected apply rc={rc} for held={m_held} fail={m_fail}"}
     if summary.get("fail"):
         return "held", {"why": f"{summary['fail']} failed file(s)"}
     holds = hold_lines(stdout)
@@ -219,8 +232,6 @@ def invoke_apply(args, entry: dict, commit: bool) -> dict:
            "--mode", "decide"]
     if entry.get("verdicts"):
         cmd += ["--verdicts", entry["verdicts"], "--comparator-sha", args.comparator_sha]
-        if getattr(args, "identical_no_rehash", False):
-            cmd.append("--identical-no-rehash")
     if commit:
         cmd.append("--commit")
     if args.no_autocommit:
@@ -263,9 +274,6 @@ def main():
                     help="with --verdicts-dir: no dry-run gate; commit each unit and record it "
                          "'promoted_with_holds' when its only held files are expected classes "
                          "(conflict/unreadable verdicts, spill neighbour not yet live)")
-    ap.add_argument("--identical-no-rehash", action="store_true",
-                    help="pass to apply.py: 'identical' verdicts are skipped when the LT file "
-                         "exists, without re-reading it (nothing is written for them)")
     ap.add_argument("--revisit-partial", action="store_true",
                     help="with --partial: units recorded 'promoted_with_holds' are run again "
                          "(idempotent), e.g. after the next year is in LT")

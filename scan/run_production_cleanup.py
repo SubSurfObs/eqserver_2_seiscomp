@@ -107,6 +107,10 @@ def main():
         for entry in read_all_events(promoted):
             if entry.get("run_id") in done:
                 continue
+            if entry.get("action") == "promoted_with_holds":
+                # Codex 2026-12-07 F4: not terminal; a --revisit-partial run may
+                # later append a full 'promoted' event for the same run.
+                continue
             if entry.get("action") != "promoted":
                 # skip-empty entries from promote.py have action="skip-empty"
                 # and don't need cleanup (nothing was staged for them).
