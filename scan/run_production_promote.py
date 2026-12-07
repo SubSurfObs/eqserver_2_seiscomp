@@ -79,6 +79,59 @@ def parse_apply_summary(stdout: str) -> dict | None:
     return None
 
 
+# --partial (verdict mode, 2026-12-07): a unit may be copied file by file even
+# when some of its files must stay held. apply.py already acts fail-closed per
+# file; these hold reasons are EXPECTED and leave LT untouched for that file:
+EXPECTED_HOLD = ("verdict conflict", "verdict unreadable", "spill neighbour",
+                 "spill-over verdict without")
+
+
+def hold_lines(stdout: str) -> list[tuple[str, str]]:
+    """(day-channel key, reason) for every final 'hold' line apply.py printed.
+    A file deferred for a spill neighbour and installed on a later pass is not
+    counted (its key reappears with another action)."""
+    last = {}
+    for line in stdout.splitlines():
+        m = re.match(r"^(\S+)\s+\S*\s*\S*\s+(write|override|skip|record|hold|restore|unwind)\s+(.*)$", line)
+        if m:
+            last[m.group(1)] = (m.group(2), m.group(3).strip())
+    return [(k, r) for k, (a, r) in last.items() if a in ("hold", "restore", "unwind")]
+
+
+def _actions(stdout: str) -> list[tuple[str, str]]:
+    out = []
+    for line in stdout.splitlines():
+        m = re.match(r"^(\S+)\s+\S*\s*\S*\s+(restore|unwind)\s", line)
+        if m:
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def partial_outcome(rc: int, summary: dict | None, stdout: str) -> tuple[str, dict]:
+    """('promoted' | 'promoted_with_holds' | 'held' | 'retry', details) for one
+    committed unit under --partial. Any failed file, or any hold whose reason is
+    not an expected class, makes the unit 'held' for review."""
+    if summary is None:
+        return "retry", {"why": "no apply summary"}
+    if summary.get("fail"):
+        return "held", {"why": f"{summary['fail']} failed file(s)"}
+    holds = hold_lines(stdout)
+    unexpected = [(k, r) for k, r in holds if not r.startswith(EXPECTED_HOLD)]
+    unexpected += [(k, "interrupted-install recovery") for k, a in _actions(stdout) if a in ("restore", "unwind")]
+    if unexpected:
+        return "held", {"why": "unexpected hold reason(s)", "unexpected": unexpected[:50]}
+    if summary.get("held", 0) != len(holds):
+        return "held", {"why": f"held={summary.get('held')} but {len(holds)} hold lines parsed"}
+    if not holds:
+        return ("promoted", {}) if rc == 0 else ("held", {"why": f"rc={rc} with no holds"})
+    by = {}
+    for _, r in holds:
+        cls = next(e for e in EXPECTED_HOLD if r.startswith(e))
+        by[cls] = by.get(cls, 0) + 1
+    return "promoted_with_holds", {"held_files": len(holds), "holds_by_reason": by,
+                                   "held_keys": [k for k, _ in holds][:500]}
+
+
 def unnamed_staged_files(entry: dict):
     """Staged SDS files for this unit's station-year that the run manifest
     does NOT name. Returns a list (empty = inventory exact), or None when
@@ -166,6 +219,8 @@ def invoke_apply(args, entry: dict, commit: bool) -> dict:
            "--mode", "decide"]
     if entry.get("verdicts"):
         cmd += ["--verdicts", entry["verdicts"], "--comparator-sha", args.comparator_sha]
+        if getattr(args, "identical_no_rehash", False):
+            cmd.append("--identical-no-rehash")
     if commit:
         cmd.append("--commit")
     if args.no_autocommit:
@@ -204,6 +259,16 @@ def main():
                     help="seconds between polls of convert_done.jsonl")
     ap.add_argument("--once", action="store_true",
                     help="process current entries then exit (default: poll forever)")
+    ap.add_argument("--partial", action="store_true",
+                    help="with --verdicts-dir: no dry-run gate; commit each unit and record it "
+                         "'promoted_with_holds' when its only held files are expected classes "
+                         "(conflict/unreadable verdicts, spill neighbour not yet live)")
+    ap.add_argument("--identical-no-rehash", action="store_true",
+                    help="pass to apply.py: 'identical' verdicts are skipped when the LT file "
+                         "exists, without re-reading it (nothing is written for them)")
+    ap.add_argument("--revisit-partial", action="store_true",
+                    help="with --partial: units recorded 'promoted_with_holds' are run again "
+                         "(idempotent), e.g. after the next year is in LT")
     ap.add_argument("--no-autocommit", action="store_true",
                     help="pass --no-autocommit to apply.py (skip ledger git push)")
     ap.add_argument("--verdicts-dir", default=None,
@@ -246,9 +311,14 @@ def main():
     # Build resume set from both promote_done and held — either disposition
     # means we're done with that run_id.
     handled: set[str] = set()
+    latest_done: dict[str, str] = {}
     for e in read_all_events(promote_done):
         if "run_id" in e:
-            handled.add(e["run_id"])
+            latest_done[e["run_id"]] = e.get("action") or ""
+    for rid, act in latest_done.items():
+        if args.partial and args.revisit_partial and act == "promoted_with_holds":
+            continue            # rerun: apply is idempotent; may now clear spill waits
+        handled.add(rid)
     # A hold can be lifted by a later {"action": "released", "run_id",
     # "releases": <reason prefix>} event (2026-11-02, e.g. Codex clearing a
     # naming hold). It lifts ONLY holds whose reason starts with that prefix;
@@ -357,6 +427,30 @@ def main():
                     handled.add(rid)
                     continue
                 entry["verdicts"] = str(vf)
+
+            if args.verdicts_dir and args.partial:
+                # No dry-run gate: apply.py is fail-closed per file. Commit, then
+                # classify what stayed held.
+                print(f"[promote] {rid} committing (partial mode) ...", flush=True)
+                cr = invoke_apply(args, entry, commit=True)
+                stdout = Path(cr["log_path"]).read_text()
+                outcome, info = partial_outcome(cr["rc"], cr["summary"], stdout)
+                print(f"[promote] {rid} {outcome.upper()} {cr['summary']} {info.get('why', '')} "
+                      f"({cr['elapsed_s']:.0f}s)", flush=True)
+                if outcome == "retry":
+                    continue
+                if outcome == "held":
+                    append_event(held, {"run_id": rid, "net": entry["net"], "sta": sta, "year": year,
+                                        "action": "held", "reason": "partial commit: " + info["why"],
+                                        "commit_summary": cr["summary"], "details": info,
+                                        "log_path": cr["log_path"], "ts": utc_now()})
+                else:
+                    append_event(promote_done, {"run_id": rid, "net": entry["net"], "sta": sta,
+                                                "year": year, "action": outcome, "summary": cr["summary"],
+                                                **info, "elapsed_s": cr["elapsed_s"],
+                                                "log_path": cr["log_path"], "ts": utc_now()})
+                handled.add(rid)
+                continue
 
             # Step 1: dry-run
             print(f"[promote] {rid} dry-run ...", flush=True)

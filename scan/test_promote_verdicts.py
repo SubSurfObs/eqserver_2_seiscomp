@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_production_promote import inventory_problems, verdict_file_problems  # noqa: E402
+from run_production_promote import inventory_problems, verdict_file_problems, partial_outcome, hold_lines  # noqa: E402
 
 FAIL = []
 
@@ -65,6 +65,34 @@ def main():
         r = json.dumps({"staged": str(files[0]), "comparator_sha256": sha})
         vf.write_text(r + "\n" + r + "\n" + json.dumps({"staged": str(files[1]), "comparator_sha256": sha}) + "\n")
         check("duplicate verdict path", any("duplicate" in p for p in verdict_file_problems(vf, entry, sha)))
+    # --- 2026-12-07 partial commits: classification of what stayed held
+    def out(lines, held, fail=0, rc=1):
+        return partial_outcome(rc, {"write": 1, "override": 1, "skip": 0, "fail": fail, "held": held},
+                               "\n".join(lines) + "\nwrite=1  override=1  skip=0  fail=%d\nheld=%d\n" % (fail, held))
+    W = "VW.X.00.HHZ.2019.160                                    write     verdict write: LT absent"
+    C = "VW.X.00.HHZ.2019.161                                    hold      verdict conflict: lt samples absent or different in staging"
+    S = "VW.X.00.HHZ.2019.365                                    hold      spill neighbour 2020/VW/X/HHZ.D/VW.X.00.HHZ.D.2020.001 not in LT"
+    U = "VW.X.00.HHZ.2019.162                                    hold      LT file changed since its verdict"
+    o, i = out([W, C], 1)
+    check("conflict-only holds: promoted_with_holds", o == "promoted_with_holds" and i["held_files"] == 1, (o, i))
+    o, i = out([W, C, S], 2)
+    check("conflict + spill-wait holds: promoted_with_holds", o == "promoted_with_holds"
+          and i["holds_by_reason"] == {"verdict conflict": 1, "spill neighbour": 1}, (o, i))
+    o, i = out([W, C, U], 2)
+    check("an unexpected hold reason: whole unit held", o == "held" and "unexpected" in i["why"], (o, i))
+    o, i = out([W, C], 1, fail=1)
+    check("any failed file: whole unit held", o == "held", (o, i))
+    o, i = out([W], 0, rc=0)
+    check("no holds, rc 0: promoted", o == "promoted", (o, i))
+    o, i = out([W, C], 2)
+    check("summary/line disagreement: held", o == "held", (o, i))
+    S2 = "VW.X.00.HHZ.2019.364                                    override  verdict superset (+5 samples)"
+    o, i = out(["VW.X.00.HHZ.2019.364                                    hold      spill neighbour 2019/VW/X/HHZ.D/VW.X.00.HHZ.D.2019.365 is not a version holding the spill", S2], 0, rc=0)
+    check("a spill file deferred then installed on a later pass is not a hold", o == "promoted", (o, i))
+    R = "VW.X.00.HHZ.2019.170                                    restore   spill neighbour x changed; interrupted replace: old file put back"
+    o, i = out([W, R], 1)
+    check("an interrupted-install recovery: whole unit held for review", o == "held", (o, i))
+    check("hold_lines parses keys", hold_lines(C + "\n" + W) == [("VW.X.00.HHZ.2019.161", "verdict conflict: lt samples absent or different in staging")])
     print("all promoter verdict-gate tests passed" if not FAIL else f"{len(FAIL)} FAILED")
     return 1 if FAIL else 0
 
