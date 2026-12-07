@@ -92,7 +92,7 @@ not argument. Record the outcome in the review file.
 | Task | Read |
 |---|---|
 | Where are we / what next | `STATUS.md` |
-| **Products** — converted SDS archive (LT) and the **raw-archive snapshot** (original files, 8.3 GB) | `docs/raw_snapshot.md` |
+| **Products** — converted SDS archive (LT), the **raw-archive snapshot** (original files, 8.3 GB) and the **EqServer system rescue** (event database, detector logs, never-ingested inbox, trigarchive) | `docs/raw_snapshot.md`, `docs/agoslog_rescue.md` |
 | Past reviews and their outcomes | `reviews/` |
 | Storage tiers, mounts, mediaflux | `CLAUDE.md` § "Shared infrastructure & sibling project", § "Storage architecture" |
 | Ledger / promote / provenance | `CLAUDE.md` § "Ledger integration" |
