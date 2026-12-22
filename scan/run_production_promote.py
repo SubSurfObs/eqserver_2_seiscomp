@@ -83,7 +83,7 @@ def parse_apply_summary(stdout: str) -> dict | None:
 # when some of its files must stay held. apply.py already acts fail-closed per
 # file; these hold reasons are EXPECTED and leave LT untouched for that file:
 EXPECTED_HOLD = ("verdict conflict", "verdict unreadable", "spill neighbour",
-                 "spill-over verdict without")
+                 "spill-over verdict without", "write-only mode")
 
 
 def hold_lines(stdout: str) -> list[tuple[str, str]]:
@@ -232,6 +232,8 @@ def invoke_apply(args, entry: dict, commit: bool) -> dict:
            "--mode", "decide"]
     if entry.get("verdicts"):
         cmd += ["--verdicts", entry["verdicts"], "--comparator-sha", args.comparator_sha]
+        if int(entry["year"]) in (args.write_only_years or []):
+            cmd.append("--write-only")      # live year: only days LT lacks (Codex 2026-12-22 F1)
     if commit:
         cmd.append("--commit")
     if args.no_autocommit:
@@ -274,6 +276,10 @@ def main():
                     help="with --verdicts-dir: no dry-run gate; commit each unit and record it "
                          "'promoted_with_holds' when its only held files are expected classes "
                          "(conflict/unreadable verdicts, spill neighbour not yet live)")
+    ap.add_argument("--write-only-years", type=int, nargs="*", default=[],
+                    help="with --verdicts-dir: these years bypass the live-year hold but are "
+                         "promoted with apply.py --write-only (only days LT lacks; identical "
+                         "skipped; superset/conflict/unreadable held)")
     ap.add_argument("--revisit-partial", action="store_true",
                     help="with --partial: units recorded 'promoted_with_holds' are run again "
                          "(idempotent), e.g. after the next year is in LT")
@@ -405,7 +411,8 @@ def main():
 
             # Verdict mode: exact two-way inventory, then a comparison file that
             # covers exactly that inventory, made by the pinned comparator.
-            if args.verdicts_dir and args.live_from_year and int(year) >= args.live_from_year:
+            if (args.verdicts_dir and args.live_from_year and int(year) >= args.live_from_year
+                    and int(year) not in (args.write_only_years or [])):
                 print(f"[promote] {rid} HELD — live-feed year {year}", flush=True)
                 append_event(held, {"run_id": rid, "net": entry["net"], "sta": sta, "year": year,
                                     "action": "held", "reason": "live-feed year: awaiting union procedure",
@@ -455,6 +462,7 @@ def main():
                 else:
                     append_event(promote_done, {"run_id": rid, "net": entry["net"], "sta": sta,
                                                 "year": year, "action": outcome, "summary": cr["summary"],
+                                                "write_only": int(year) in (args.write_only_years or []),
                                                 **info, "elapsed_s": cr["elapsed_s"],
                                                 "log_path": cr["log_path"], "ts": utc_now()})
                 handled.add(rid)

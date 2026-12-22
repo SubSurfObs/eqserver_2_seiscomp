@@ -101,6 +101,25 @@ def main():
     R = "VW.X.00.HHZ.2019.170                                    restore   spill neighbour x changed; interrupted replace: old file put back"
     o, i = out([W, R], 1)
     check("an interrupted-install recovery: whole unit held for review", o == "held", (o, i))
+    WOH = "VW.X.00.HHZ.2026.150                                    hold      write-only mode: superset verdict left untouched"
+    o, i = out([W, WOH], 1)
+    check("write-only holds are an expected class: promoted_with_holds", o == "promoted_with_holds"
+          and i["holds_by_reason"] == {"write-only mode": 1}, (o, i))
+    # write-only years: apply is called with --write-only only for those years
+    import run_production_promote as rp, types, subprocess as sp
+    seen = []
+    real_run = rp.subprocess.run
+    rp.subprocess.run = lambda cmd, **k: (seen.append(cmd), types.SimpleNamespace(returncode=0, stdout="", stderr=""))[1]
+    try:
+        a = types.SimpleNamespace(log_dir=str(Path(tempfile.mkdtemp())), python="py", apply="apply.py", lt_root="/lt",
+                                  ledger_root="/led", comparator_sha="c" * 64, no_autocommit=True, write_only_years=[2026])
+        base = {"run_id": "r", "staging_root": "/st", "net": "DU", "sta": "X", "run_manifest_path": "/m", "verdicts": "/v"}
+        rp.invoke_apply(a, dict(base, year=2026), commit=True)
+        rp.invoke_apply(a, dict(base, year=2024), commit=True)
+    finally:
+        rp.subprocess.run = real_run
+    check("write-only year passes --write-only to apply", "--write-only" in seen[0])
+    check("other years do not", "--write-only" not in seen[1])
     check("hold_lines parses keys", hold_lines(C + "\n" + W) == [("VW.X.00.HHZ.2019.161", "verdict conflict: lt samples absent or different in staging")])
     print("all promoter verdict-gate tests passed" if not FAIL else f"{len(FAIL)} FAILED")
     return 1 if FAIL else 0
