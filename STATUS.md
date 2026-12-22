@@ -7,7 +7,35 @@
 SHAs, sweep state and the WLSH outcome below are live-checked, read-only).
 **Branch:** `rewrite-suds2sds` is the working branch (main has not been merged).
 
-## ▶ UPDATE 2026-12-06 (newest; read first)
+## ▶ UPDATE 2026-12-23 (newest; read first)
+
+- **VW/VX pre-2025 is COMPLETE in LT, and the audit is CLEAN.** Codex's
+  independent post-promotion audit (`reviews/2026-12-14_vwvx_post_promotion_audit.md`,
+  codex-break bd1fcea) covered:
+  - 292 station-years, 210,905 day-files;
+  - 58,363 installed files equal to the approved staged bytes;
+  - 117,445 identical files untouched, and 35,097 held files untouched;
+  - all backups and ledger records correct;
+  - all 65,534,209 midnight-spill samples (9,752 files) surviving exactly;
+  - no debris.
+
+  The last 5 units (NARR 2022–24, WPNH 2020, BRIG 2017 in `_r9`) were promoted
+  2026-12-16.
+- **Still parked:** ~31.3k conflict files plus ~3.75k spill waits anchored on
+  them (option B); live years 2025–26; accelerometer-only periods; CREM 2012 /
+  LILL 2013 empty.
+- **End-of-December sweep, inputs ready** (VM `~/v3_prod/sweep_dec/`):
+  - a fresh 2026 index of 11 DU stations;
+  - the rescued inbox laid out as an archive tree
+    (`eqserver_agoslog_rescue/inbox_as_archive`) and indexed;
+  - combined archive+inbox indexes for STBK 2021 / TRPU 2016, with selections
+    rebuilt on v3.2. STBK gains 33 empty-to-full days (2021-06-11..07-13) plus
+    N/E on many more; the TRPU gain is to be confirmed by conversion.
+
+  **Waiting on Codex review** (prompt sent with Dan), then convert, compare and
+  promote (write verdicts for the 2026 live year).
+
+## ▶ UPDATE 2026-12-06
 
 - **VW/VX v3.2 reconversion:** 246 of 247 done (failures accepted under the
   standing rulings; HOGN 2019 as before). NARR 2023 is re-running alone: it hits
